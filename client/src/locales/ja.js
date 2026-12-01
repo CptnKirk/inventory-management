@@ -6,6 +6,7 @@ export default {
     orders: '注文',
     finance: '財務',
     demandForecast: '需要予測',
+    restocking: '補充発注',
     companyName: '触媒コンポーネンツ',
     subtitle: '在庫管理システム'
   },
@@ -112,6 +113,15 @@ export default {
     onTimeDelivery: '定時配達',
     itemsCount: '{count}件',
     quantity: '数量',
+    submitted: {
+      title: '送信済みの発注',
+      empty: '送信済みの補充発注はまだありません。',
+      goToRestocking: '補充発注タブで作成する',
+      totalCost: '合計費用',
+      leadTime: 'リードタイム',
+      days: '{count}日',
+      loadError: '送信済みの発注を読み込めませんでした'
+    },
     table: {
       orderNumber: '注文番号',
       orderId: '注文ID',
@@ -188,6 +198,41 @@ export default {
     }
   },
 
+  // Restocking
+  restocking: {
+    title: '補充発注',
+    description: '予算を設定し、需要ギャップの大きい品目から在庫を発注します',
+    budgetLabel: '利用可能な予算',
+    fullRestockCost: 'すべてのギャップを埋める費用: {amount}',
+    budget: '予算',
+    totalCost: '推奨発注額',
+    remainingBudget: '残り予算',
+    itemCount: '品目数',
+    leadTime: '納品までの目安日数',
+    days: '{count}日',
+    recommendedItems: '推奨品目',
+    partial: '一部',
+    partialHint: '必要数{gap}個のうち、予算内で発注できるのは{quantity}個です',
+    empty: 'この予算で発注できる品目はありません。予算を増やすと推奨品目が表示されます。',
+    placeOrder: '発注する',
+    placingOrder: '発注中...',
+    orderPlaced: '注文 {orderNumber} を送信しました',
+    orderDetail: 'リードタイムは{days}日、納品予定日は{date}です。',
+    viewOrders: '注文タブで確認する',
+    loadError: '補充の推奨データを読み込めませんでした',
+    submitError: '発注に失敗しました',
+    table: {
+      sku: 'SKU',
+      itemName: '品目名',
+      trend: 'トレンド',
+      demandGap: '需要ギャップ',
+      recommendedQuantity: '推奨数量',
+      unitCost: '単価',
+      lineTotal: '小計',
+      leadTime: 'リードタイム'
+    }
+  },
+
   // Filters
   filters: {
     timePeriod: '期間',
@@ -204,6 +249,7 @@ export default {
     shipped: '出荷済み',
     processing: '処理中',
     backordered: 'バックオーダー',
+    submitted: '送信済み',
     inStock: '在庫あり',
     lowStock: '在庫僅少',
     adequate: '適量'
