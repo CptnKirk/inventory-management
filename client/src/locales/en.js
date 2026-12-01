@@ -6,6 +6,7 @@ export default {
     orders: 'Orders',
     finance: 'Finance',
     demandForecast: 'Demand Forecast',
+    restocking: 'Restocking',
     companyName: 'Catalyst Components',
     subtitle: 'Inventory Management System'
   },
@@ -112,6 +113,15 @@ export default {
     onTimeDelivery: 'On-Time Delivery',
     itemsCount: '{count} items',
     quantity: 'Qty',
+    submitted: {
+      title: 'Submitted Orders',
+      empty: 'No restocking orders have been submitted yet.',
+      goToRestocking: 'Create one on the Restocking tab',
+      totalCost: 'Total Cost',
+      leadTime: 'Lead Time',
+      days: '{count} days',
+      loadError: 'Failed to load submitted orders'
+    },
     table: {
       orderNumber: 'Order Number',
       orderId: 'Order ID',
@@ -188,6 +198,41 @@ export default {
     }
   },
 
+  // Restocking
+  restocking: {
+    title: 'Restocking',
+    description: 'Set a budget and order the stock that covers the largest demand gaps',
+    budgetLabel: 'Available Budget',
+    fullRestockCost: 'Covering every gap costs {amount}',
+    budget: 'Budget',
+    totalCost: 'Recommended Total',
+    remainingBudget: 'Remaining Budget',
+    itemCount: 'Items',
+    leadTime: 'Est. Delivery Lead Time',
+    days: '{count} days',
+    recommendedItems: 'Recommended Items',
+    partial: 'Partial',
+    partialHint: 'The budget covers {quantity} of the {gap} units needed',
+    empty: 'This budget does not cover any items. Raise the budget to see recommendations.',
+    placeOrder: 'Place Order',
+    placingOrder: 'Placing Order...',
+    orderPlaced: 'Order {orderNumber} submitted',
+    orderDetail: 'Lead time {days} days, expected delivery {date}.',
+    viewOrders: 'View it on the Orders tab',
+    loadError: 'Failed to load restocking recommendations',
+    submitError: 'Failed to place the order',
+    table: {
+      sku: 'SKU',
+      itemName: 'Item Name',
+      trend: 'Trend',
+      demandGap: 'Demand Gap',
+      recommendedQuantity: 'Recommended Qty',
+      unitCost: 'Unit Cost',
+      lineTotal: 'Line Total',
+      leadTime: 'Lead Time'
+    }
+  },
+
   // Filters
   filters: {
     timePeriod: 'Time Period',
@@ -204,6 +249,7 @@ export default {
     shipped: 'Shipped',
     processing: 'Processing',
     backordered: 'Backordered',
+    submitted: 'Submitted',
     inStock: 'In Stock',
     lowStock: 'Low Stock',
     adequate: 'Adequate'

@@ -5,6 +5,55 @@
       <p>{{ t('orders.description') }}</p>
     </div>
 
+    <!-- Restocking orders have no warehouse or category, so this section sits
+         outside the filtered block below and never reloads with the filters. -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">{{ t('orders.submitted.title') }} ({{ restockOrders.length }})</h3>
+      </div>
+      <div v-if="restockLoading" class="loading">{{ t('common.loading') }}</div>
+      <div v-else-if="restockError" class="error">{{ restockError }}</div>
+      <div v-else-if="restockOrders.length === 0" class="submitted-empty">
+        {{ t('orders.submitted.empty') }}
+        <router-link to="/restocking" class="submitted-link">{{ t('orders.submitted.goToRestocking') }}</router-link>
+      </div>
+      <div v-else class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ t('orders.table.orderNumber') }}</th>
+              <th>{{ t('orders.table.items') }}</th>
+              <th>{{ t('orders.submitted.totalCost') }}</th>
+              <th>{{ t('orders.table.orderDate') }}</th>
+              <th>{{ t('orders.submitted.leadTime') }}</th>
+              <th>{{ t('orders.table.expectedDelivery') }}</th>
+              <th>{{ t('orders.table.status') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="order in restockOrders" :key="order.id">
+              <td><strong>{{ order.order_number }}</strong></td>
+              <td>
+                <div v-for="item in order.items" :key="item.sku" class="submitted-item">
+                  <span class="item-name">{{ translateProductName(item.name) }}</span>
+                  <span class="item-meta">{{ t('orders.quantity') }}: {{ item.quantity }}</span>
+                </div>
+              </td>
+              <td><strong>{{ formatCost(order.total_cost) }}</strong></td>
+              <td>{{ formatDateSafe(order.order_date) }}</td>
+              <td>{{ t('orders.submitted.days', { count: order.lead_time_days }) }}</td>
+              <td>{{ formatDateSafe(order.expected_delivery) }}</td>
+              <td>
+                <span :class="['badge', getOrderStatusClass(order.status)]">
+                  {{ order.status === 'Submitted' ? t('status.submitted') : order.status }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <div v-else>
@@ -83,6 +132,7 @@ import { ref, onMounted, watch, computed } from 'vue'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
+import { formatCurrencyWithDecimals } from '../utils/currency'
 
 export default {
   name: 'Orders',
@@ -95,6 +145,9 @@ export default {
     const loading = ref(true)
     const error = ref(null)
     const orders = ref([])
+    const restockOrders = ref([])
+    const restockLoading = ref(true)
+    const restockError = ref(null)
 
     // Use shared filters
     const {
@@ -153,13 +206,44 @@ export default {
       })
     }
 
-    onMounted(loadOrders)
+    const loadRestockOrders = async () => {
+      try {
+        restockLoading.value = true
+        restockError.value = null
+        restockOrders.value = await api.getRestockOrders()
+      } catch (err) {
+        restockError.value = t('orders.submitted.loadError') + ': ' + err.message
+      } finally {
+        restockLoading.value = false
+      }
+    }
+
+    const formatCost = (amount) => {
+      return formatCurrencyWithDecimals(Number(amount) || 0, currentCurrency.value, 2)
+    }
+
+    // Like formatDate, but restock dates come straight from the API, so guard
+    // against a missing or malformed value instead of printing "Invalid Date".
+    const formatDateSafe = (dateString) => {
+      const date = new Date(dateString)
+      return isNaN(date.getTime()) ? '-' : formatDate(dateString)
+    }
+
+    onMounted(() => {
+      loadOrders()
+      loadRestockOrders()
+    })
 
     return {
       t,
       loading,
       error,
       orders,
+      restockOrders,
+      restockLoading,
+      restockError,
+      formatCost,
+      formatDateSafe,
       getOrdersByStatus,
       getOrderStatusClass,
       formatDate,
@@ -264,6 +348,26 @@ export default {
 
 .item-entry:last-child {
   border-bottom: none;
+}
+
+.submitted-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.125rem 0;
+}
+
+.submitted-empty {
+  text-align: center;
+  padding: 1.5rem 1rem;
+  color: #64748b;
+  font-size: 0.938rem;
+}
+
+.submitted-link {
+  margin-left: 0.5rem;
+  color: #2563eb;
+  font-weight: 600;
 }
 
 .item-name {

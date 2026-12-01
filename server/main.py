@@ -1,7 +1,8 @@
-from fastapi import FastAPI, HTTPException
+from datetime import datetime, timedelta
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
 app = FastAPI(title="Factory Inventory Management System")
@@ -89,6 +90,9 @@ class DemandForecast(BaseModel):
     forecasted_demand: int
     trend: str
     period: str
+    # Restocking inputs: what one unit costs to buy and how long the supplier takes
+    unit_cost: float
+    lead_time_days: int
 
 class BacklogItem(BaseModel):
     id: str
@@ -119,6 +123,92 @@ class CreatePurchaseOrderRequest(BaseModel):
     unit_cost: float
     expected_delivery_date: str
     notes: Optional[str] = None
+
+class RestockItemRequest(BaseModel):
+    sku: str
+    quantity: int = Field(gt=0)
+
+class CreateRestockOrderRequest(BaseModel):
+    items: List[RestockItemRequest] = Field(min_length=1)
+    budget: float = Field(ge=0)
+
+class RestockOrderItem(BaseModel):
+    sku: str
+    name: str
+    quantity: int
+    unit_cost: float
+    line_total: float
+    lead_time_days: int
+
+class RestockOrder(BaseModel):
+    id: str
+    order_number: str
+    items: List[RestockOrderItem]
+    status: str
+    order_date: str
+    expected_delivery: str
+    lead_time_days: int
+    total_cost: float
+    budget: float
+
+# Restocking orders placed from the Restocking tab. Held in memory only, like the
+# rest of the data, so they are gone after a server restart.
+restock_orders: List[dict] = []
+
+def restock_gap(forecast: dict) -> int:
+    """Units to restock for a forecast item: how far forecasted demand exceeds current demand."""
+    return max(forecast["forecasted_demand"] - forecast["current_demand"], 0)
+
+def build_restock_recommendations(budget: float) -> dict:
+    """Recommend forecast items to restock within a budget, biggest demand gap first."""
+    # Rank by demand gap, largest first; SKU breaks ties so the order is stable.
+    candidates = sorted(
+        (f for f in demand_forecasts if restock_gap(f) > 0),
+        key=lambda f: (-restock_gap(f), f["item_sku"])
+    )
+    # Work in whole cents so repeated float subtraction cannot leave the budget a
+    # fraction short of an item it can exactly afford.
+    remaining_cents = int(round(budget * 100))
+    items = []
+    full_cost_cents = 0
+
+    for forecast in candidates:
+        gap = restock_gap(forecast)
+        unit_cents = int(round(forecast["unit_cost"] * 100))
+        full_cost_cents += gap * unit_cents
+
+        # Buy the whole gap if it fits, otherwise as many units as the money left
+        # allows. An item that gets zero units is skipped, and cheaper items further
+        # down the ranking can still use what is left.
+        quantity = min(gap, remaining_cents // unit_cents)
+        if quantity <= 0:
+            continue
+        remaining_cents -= quantity * unit_cents
+
+        items.append({
+            "sku": forecast["item_sku"],
+            "name": forecast["item_name"],
+            "trend": forecast["trend"],
+            "current_demand": forecast["current_demand"],
+            "forecasted_demand": forecast["forecasted_demand"],
+            "demand_gap": gap,
+            "recommended_quantity": quantity,
+            "unit_cost": forecast["unit_cost"],
+            "line_total": quantity * unit_cents / 100,
+            "lead_time_days": forecast["lead_time_days"]
+        })
+
+    total_cents = sum(int(round(item["line_total"] * 100)) for item in items)
+    return {
+        "budget": budget,
+        "items": items,
+        "total_cost": total_cents / 100,
+        "remaining_budget": remaining_cents / 100,
+        # An order arrives when its slowest item does
+        "lead_time_days": max((item["lead_time_days"] for item in items), default=0),
+        # Cost of covering every demand gap in full; the client uses it as the slider maximum
+        "full_restock_cost": full_cost_cents / 100
+    }
 
 # API endpoints
 @app.get("/")
@@ -303,6 +393,61 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+@app.get("/api/restocking/recommendations")
+def get_restock_recommendations(budget: float = Query(0, ge=0)):
+    """Get demand forecast items recommended for restocking within a budget"""
+    return build_restock_recommendations(budget)
+
+@app.get("/api/restocking/orders", response_model=List[RestockOrder])
+def get_restock_orders():
+    """Get submitted restocking orders, newest first"""
+    return list(reversed(restock_orders))
+
+@app.post("/api/restocking/orders", response_model=RestockOrder, status_code=201)
+def create_restock_order(request: CreateRestockOrderRequest):
+    """Submit a restocking order for demand forecast items"""
+    forecasts_by_sku = {f["item_sku"]: f for f in demand_forecasts}
+
+    # Prices and lead times come from the server's forecast data, never from the
+    # request, so a client cannot submit an order at a made-up price.
+    order_items = []
+    total_cents = 0
+    for requested in request.items:
+        forecast = forecasts_by_sku.get(requested.sku)
+        if not forecast:
+            raise HTTPException(status_code=404, detail=f"Forecast item not found: {requested.sku}")
+        line_cents = requested.quantity * int(round(forecast["unit_cost"] * 100))
+        total_cents += line_cents
+        order_items.append({
+            "sku": forecast["item_sku"],
+            "name": forecast["item_name"],
+            "quantity": requested.quantity,
+            "unit_cost": forecast["unit_cost"],
+            "line_total": line_cents / 100,
+            "lead_time_days": forecast["lead_time_days"]
+        })
+
+    if total_cents > int(round(request.budget * 100)):
+        raise HTTPException(status_code=400, detail="Order total exceeds the budget")
+
+    # The order is delivered when its slowest item arrives
+    lead_time_days = max(item["lead_time_days"] for item in order_items)
+    order_date = datetime.now().replace(microsecond=0)
+    sequence = len(restock_orders) + 1
+    order = {
+        "id": f"RST-{sequence}",
+        "order_number": f"RST-{order_date.year}-{sequence:04d}",
+        "items": order_items,
+        "status": "Submitted",
+        "order_date": order_date.isoformat(),
+        "expected_delivery": (order_date + timedelta(days=lead_time_days)).isoformat(),
+        "lead_time_days": lead_time_days,
+        "total_cost": total_cents / 100,
+        "budget": request.budget
+    }
+    restock_orders.append(order)
+    return order
 
 if __name__ == "__main__":
     import uvicorn
